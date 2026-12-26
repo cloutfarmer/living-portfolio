@@ -408,6 +408,8 @@ export function Room({
         mesh.castShadow = !NO_SHADOW.test(mesh.name)
         mesh.receiveShadow = true
         const material = mesh.material as MeshStandardMaterial
+        // The ski top sheets are seen at a slant.
+        if (material.name === 'Ski_topsheet' && material.map) material.map.anisotropy = gl.capabilities.getMaxAnisotropy()
         if (material.name in MATERIAL_GLOW) material.emissiveIntensity = MATERIAL_GLOW[material.name]
         // Wax glows from within in Cycles, which a surface material alone does not reproduce.
         if (material.name === 'Candle_Wax') {

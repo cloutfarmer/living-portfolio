@@ -20,17 +20,18 @@ AIR = 0.0013
 # Both lean back this far from upright, their tops resting on the wall, in front of the pinboard's span (y above -0.3).
 LEAN = 0.13
 
-# Skis by apelab, recoloured after the user's own: black and white, with teal and magenta mountains running up them.
-SKIS = SOURCE / 'skis.glb'
+# The skis, one mesh holding both, lying flat with the top sheet up and the tips toward Blender +y.
+SKIS = SOURCE.parent / 'bent90-skis.glb'
 SKI_LENGTH = 2.75
-# Bands up the top sheet from tail to tip, as (where the band ends, material).
-SKI_BANDS = ((.07, 'Ski_Magenta'), (.2, 'Rank_Stripe_White'), (.33, 'Ski_Cyan'), (.42, 'Ski_Magenta'), (.58, 'Charcoal'),
-             (.7, 'Rank_Stripe_White'), (.8, 'Ski_Cyan'), (.88, 'Ski_Magenta'), (1.01, 'Charcoal'))
+# The binding's plain materials, folded into ones the poles already use, so they add no draw calls.
+SKI_COLOURS = {'Graphite': 'Charcoal', 'Carbon': 'Charcoal', 'Rubber': 'Charcoal', 'Steel': 'Keycap', 'Ink': 'Keycap'}
+# The poles, by apelab.
+POLES = SOURCE / 'skis.glb'
 # Where each ski and pole stands along the wall, and a little turn so the pair isn't a matched set.
 SKI_SPOTS = ((-0.86, 0.04), (-1.07, -0.05))
 POLE_SPOTS = ((-1.26, 0.08), (-1.33, -0.06))
-# The file's parts: the ski with its binding, the pole, and the pole's strap.
-SKI_NODE, POLE_NODE, STRAP_NODE = 'group915994952', 'group1189042932', 'group700172888'
+# The pole file's parts: the pole and its strap.
+POLE_NODE, STRAP_NODE = 'group1189042932', 'group700172888'
 POLE_COLOURS = {'mat20': 'Keycap', 'mat23': 'Charcoal', 'mat19': 'Ski_Cyan'}
 
 # A fish: short and wide, round-nosed, with a swallow tail and two keel fins. It stands on its tail with the deck to the wall,
@@ -100,50 +101,46 @@ def _lean_on_wall(obj, along_y, turn):
     assert foot.x > BASEBOARD, f'{obj.name} stands in the baseboard'
 
 
-def _banded(obj, length, bands, keep):
-    """Cuts a standing part across at each band's end and colours its faces by band, all but materials in `keep`."""
-    bm = bmesh.new()
-    bm.from_mesh(obj.data)
-    low = min(vertex.co.z for vertex in bm.verts)
-    for end, _ in bands[:-1]:
-        geometry = bm.verts[:] + bm.edges[:] + bm.faces[:]
-        bmesh.ops.bisect_plane(bm, geom=geometry, plane_co=(0, 0, low + end * length), plane_no=(0, 0, 1))
-    keep_slots = {slot for slot, material in enumerate(obj.data.materials) if material.name in keep}
-    names = [material.name for material in obj.data.materials]
-    for _, material in bands:
-        if material not in names:
-            obj.data.materials.append(bpy.data.materials[material])
-            names.append(material)
-    for face in bm.faces:
-        if face.material_index in keep_slots:
-            continue
-        share = (face.calc_center_median().z - low) / length
-        face.material_index = names.index(next(material for end, material in bands if share < end))
-    bm.to_mesh(obj.data)
-    bm.free()
+def _bent90():
+    """The left and right ski, stood tips up with the top sheets toward +x (the room), SKI_LENGTH long."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(SKIS))
+    source, = [obj for obj in bpy.data.objects if obj not in before]
+    source.data.transform(source.matrix_world)
+    points = [v.co for v in source.data.vertices]
+    size = SKI_LENGTH / (max(p.y for p in points) - min(p.y for p in points))
+    # A turn, not a mirror: length +y to +z and top +z to +x, which leaves the skier's right ski toward +y.
+    source.data.transform(Matrix(((0, 0, 1), (1, 0, 0), (0, 1, 0))).to_4x4() @ Matrix.Scale(size, 4))
+    for slot, material in enumerate(source.data.materials):
+        if material.name in SKI_COLOURS:
+            source.data.materials[slot] = bpy.data.materials[SKI_COLOURS[material.name]]
+        else:
+            material.name = 'Ski_topsheet'
+    skis = []
+    for side in (-1, 1):
+        bm = bmesh.new()
+        bm.from_mesh(source.data)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().y * side < 0], context='FACES')
+        ski = source.copy()
+        ski.data = source.data.copy()
+        bm.to_mesh(ski.data)
+        bm.free()
+        bpy.context.scene.collection.objects.link(ski)
+        ski.matrix_world = Matrix.Identity(4)
+        skis.append(ski)
+    bpy.data.objects.remove(source, do_unlink=True)
+    return skis
 
 
 def skis():
     before = set(bpy.data.objects)
     known = set(bpy.data.materials)
-    bpy.ops.import_scene.gltf(filepath=str(SKIS))
+    bpy.ops.import_scene.gltf(filepath=str(POLES))
     new = [obj for obj in bpy.data.objects if obj not in before]
     by_node = {obj.name: obj for obj in new}
     parts = []
-    for spot, turn in SKI_SPOTS:
-        ski = by_node[SKI_NODE].copy()
-        ski.data = by_node[SKI_NODE].data.copy()
-        bpy.context.scene.collection.objects.link(ski)
-        ski.data.transform(ski.matrix_world)
-        ski.matrix_world = Matrix.Identity(4)
-        # The binding sits on the top sheet, so its middle marks the side that faces the room.
-        binding = [ski.matrix_world @ ski.data.vertices[v].co for p in ski.data.polygons if ski.data.materials[p.material_index].name == 'mat20'
-                   for v in p.vertices]
-        _stand_up(ski.data, sum(binding, Vector()) / len(binding))
-        size = SKI_LENGTH / (max(v.co.z for v in ski.data.vertices) - min(v.co.z for v in ski.data.vertices))
-        ski.data.transform(Matrix.Diagonal((size, size, size, 1)))
-        _material(ski.data, 'mat20', 'Charcoal')
-        _banded(ski, SKI_LENGTH, SKI_BANDS, keep={'Charcoal'})
+    # SKI_SPOTS runs from the room viewer's right to their left.
+    for ski, (spot, turn) in zip(reversed(_bent90()), SKI_SPOTS):
         _lean_on_wall(ski, spot, turn)
         parts.append(ski)
     for spot, turn in POLE_SPOTS:
@@ -166,6 +163,8 @@ def skis():
         size = SKI_LENGTH * .67 / (max(v.co.z for v in pole.data.vertices) - min(v.co.z for v in pole.data.vertices))
         pole.data.transform(Matrix.Diagonal((size, size, size, 1)))
         _lean_on_wall(pole, spot, turn)
+        for polygon in pole.data.polygons:
+            polygon.use_smooth = False
         parts.append(pole)
     for obj in new:
         bpy.data.objects.remove(obj, do_unlink=True)
@@ -173,13 +172,11 @@ def skis():
     for collection in list(winter.users_collection):
         collection.objects.unlink(winter)
     bpy.data.collections['Furniture'].objects.link(winter)
-    for polygon in winter.data.polygons:
-        polygon.use_smooth = False
-    # The skis' original colour is painted over everywhere, so drop its slot rather than export an empty one.
+    # The pole file's ski colour is unused, so drop its slot rather than export an empty one.
     with bpy.context.temp_override(object=winter, active_object=winter):
         bpy.ops.object.material_slot_remove_unused()
-    # Later imports reuse the file's material names, so its own materials have to go, as imported() does.
-    for material in set(bpy.data.materials) - known:
+    # Later imports reuse the files' material names, so their own materials have to go, as imported() does.
+    for material in set(bpy.data.materials) - known - {bpy.data.materials['Ski_topsheet']}:
         bpy.data.materials.remove(material)
 
 

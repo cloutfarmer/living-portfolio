@@ -69,6 +69,15 @@ uses_images = any(
     node.type == 'TEX_IMAGE' for mat in bpy.data.materials if mat.node_tree for node in mat.node_tree.nodes
 )
 
+# UVs on the rest would only add weight.
+for obj in scene.objects:
+    if obj.type == 'MESH' and not any(
+        node.type == 'TEX_IMAGE' for slot in obj.material_slots if slot.material and slot.material.node_tree
+        for node in slot.material.node_tree.nodes
+    ):
+        while obj.data.uv_layers:
+            obj.data.uv_layers.remove(obj.data.uv_layers[0])
+
 bpy.ops.export_scene.gltf(
     filepath=out,
     export_format='GLB',
