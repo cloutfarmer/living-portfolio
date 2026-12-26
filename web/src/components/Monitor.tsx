@@ -266,7 +266,8 @@ export function Monitor({
           distanceFactor={1}
           scale={(screen.width * 400) / width}
         >
-          <div ref={overlay} style={{ position: 'relative', width, height }}>
+          {/* Without will-change, Chrome drops the wheel over a page clipped by a path. */}
+          <div ref={overlay} style={{ position: 'relative', width, height, willChange: 'clip-path' }}>
             <ComputerFrame shown={shown} onLoad={handleLoad} />
           </div>
         </Html>
