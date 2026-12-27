@@ -35,7 +35,7 @@ const CREDITS: { href: string; text: string; modified?: boolean }[] = [
   { href: 'https://poly.pizza/m/cs7k_ENAZjQ', text: 'Trainer by jeremy [CC-BY] via Poly Pizza', modified: true },
   { href: 'https://poly.pizza/m/PW9q10xh5g', text: 'Dumbbell by CreativeTrio [public domain] via Poly Pizza', modified: true },
   { href: 'https://poly.pizza/m/fIuM_PW5prV', text: 'Coffee cup by Poly by Google [CC-BY] via Poly Pizza', modified: true },
-  { href: 'https://poly.pizza/m/95I4gsdmurO', text: 'skis by apelab [CC-BY] via Poly Pizza', modified: true },
+  { href: 'https://poly.pizza/m/95I4gsdmurO', text: 'ski poles by apelab [CC-BY] via Poly Pizza', modified: true },
   { href: 'https://poly.pizza/m/V2Ebx3pvo4', text: 'Computer Mouse by CreativeTrio', modified: true },
   { href: 'https://poly.pizza/m/1A07aI9j2d', text: 'Open Book by Quaternius', modified: true },
   { href: 'https://poly.pizza/m/gKLBoRsyKe', text: 'Hoodie Character by Quaternius', modified: true },

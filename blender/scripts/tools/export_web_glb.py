@@ -2,7 +2,9 @@
 
 Run through `npm run export-scene` in web/. Adapts the scene in memory for glTF and never saves.
 """
+import json
 import math
+import struct
 import sys
 
 import bpy
@@ -82,4 +84,48 @@ bpy.ops.export_scene.gltf(
     export_morph_normal=False,
     export_texcoords=uses_images,
 )
+
+
+def strip_unused_uvs(path):
+    """Drops TEXCOORDs from every primitive whose material samples no texture, and their data with them."""
+    raw = open(path, 'rb').read()
+    length = struct.unpack_from('<I', raw, 12)[0]
+    doc, blob = json.loads(raw[20:20 + length]), raw[28 + length:]
+    primitives = [p for mesh in doc['meshes'] for p in mesh['primitives']]
+    for p in primitives:
+        if 'Texture"' not in json.dumps(doc['materials'][p['material']] if 'material' in p else {}):
+            p['attributes'] = {k: v for k, v in p['attributes'].items() if not k.startswith('TEXCOORD_')}
+    # Every place that names an accessor, as (holder, key).
+    refs = [(d, k) for p in primitives for d in [p['attributes'], *p.get('targets', [])] for k in d]
+    refs += [(p, 'indices') for p in primitives if 'indices' in p]
+    refs += [(s, k) for a in doc.get('animations', []) for s in a['samplers'] for k in ('input', 'output')]
+    assert not doc.get('skins'), 'skins name accessors too'
+    used = sorted({d[k] for d, k in refs})
+    for d, k in refs:
+        d[k] = used.index(d[k])
+    doc['accessors'] = [doc['accessors'][i] for i in used]
+    holders = [a for a in doc['accessors'] if 'bufferView' in a] + doc.get('images', [])
+    holders += [a['sparse'][k] for a in doc['accessors'] if 'sparse' in a for k in ('indices', 'values')]
+    views = sorted({h['bufferView'] for h in holders})
+    for h in holders:
+        h['bufferView'] = views.index(h['bufferView'])
+    data = bytearray()
+    kept = []
+    for i in views:
+        view = doc['bufferViews'][i]
+        start = view.get('byteOffset', 0)
+        data += bytes(-len(data) % 4)
+        kept.append({**view, 'byteOffset': len(data)})
+        data += blob[start:start + view['byteLength']]
+    data += bytes(-len(data) % 4)
+    doc['bufferViews'], doc['buffers'][0]['byteLength'] = kept, len(data)
+    text = json.dumps(doc, separators=(',', ':')).encode()
+    text += b' ' * (-len(text) % 4)
+    with open(path, 'wb') as file:
+        file.write(struct.pack('<4sII', b'glTF', 2, 28 + len(text) + len(data)))
+        file.write(struct.pack('<I4s', len(text), b'JSON') + text)
+        file.write(struct.pack('<I4s', len(data), b'BIN\0') + data)
+
+
+strip_unused_uvs(out)
 print(f'Exported {bpy.data.filepath} -> {out}')
