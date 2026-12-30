@@ -115,6 +115,41 @@ export function App() {
 
   return (
     <LoadBoundary>
+      {/* The menu and the leave buttons run along the top of the screen, so they come first: Tab follows this order. */}
+      {/* Inert until the room shows, so keyboard focus can't land on controls behind the intro. */}
+      <nav ref={nav} className={`views${entered ? ' controls-in' : ''}`} aria-label="Camera view" inert={!entered}>
+        {VIEWS.map(({ name, label }) => (
+          <button key={name} aria-current={!board && view === name ? 'location' : undefined} onClick={() => show(name)}>
+            {label}
+          </button>
+        ))}
+        <button
+          aria-current={board ? 'location' : undefined}
+          onClick={() => {
+            setView('ROOM')
+            setBoard(true)
+          }}
+        >
+          Pinboard
+        </button>
+      </nav>
+      {view === 'COMPUTER' && (
+        <div className="leave leave-computer">
+          <SiteLink expand />
+          <span className="panel-cast">
+            <button className="panel leave-button" onClick={leave}>
+              Leave computer
+            </button>
+          </span>
+        </div>
+      )}
+      {view === 'PHONE' && (
+        <div className="leave leave-phone panel-cast">
+          <button className="panel leave-button" onClick={leave}>
+            Put phone down
+          </button>
+        </div>
+      )}
       <main className="stage">
         {/* Not role="img" on the canvas: drei mounts the desk bubbles and the live site inside its wrapper. */}
         <p className="sr-only">
@@ -151,41 +186,7 @@ export function App() {
         </Canvas>
         <Placard visible={entered && view === 'ROOM' && !board} onProjects={handleProjects} />
       </main>
-      {view === 'COMPUTER' && (
-        <div className="leave leave-computer">
-          <SiteLink expand />
-          <span className="panel-cast">
-            <button className="panel leave-button" onClick={leave}>
-              Leave computer
-            </button>
-          </span>
-        </div>
-      )}
-      {view === 'PHONE' && (
-        <div className="leave leave-phone panel-cast">
-          <button className="panel leave-button" onClick={leave}>
-            Put phone down
-          </button>
-        </div>
-      )}
       <PhoneGuide visible={view === 'PHONE'} />
-      {/* Inert until the room shows, so keyboard focus can't land on controls behind the intro. */}
-      <nav ref={nav} className={`views${entered ? ' controls-in' : ''}`} aria-label="Camera view" inert={!entered}>
-        {VIEWS.map(({ name, label }) => (
-          <button key={name} aria-current={!board && view === name ? 'location' : undefined} onClick={() => show(name)}>
-            {label}
-          </button>
-        ))}
-        <button
-          aria-current={board ? 'location' : undefined}
-          onClick={() => {
-            setView('ROOM')
-            setBoard(true)
-          }}
-        >
-          Pinboard
-        </button>
-      </nav>
       <p className="sr-only" role="status">
         {entered ? (view === 'COMPUTER' && !board && window.innerWidth < PHONE_WIDTH ? ANNOUNCE_PHONE_COMPUTER : ANNOUNCE[board ? 'BOARD' : view]) : ''}
       </p>

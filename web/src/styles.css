@@ -125,6 +125,8 @@ body,
 
 .views {
   position: fixed;
+  /* Ahead of the scene in the page, so it has to be lifted to paint over it. */
+  z-index: 1;
   top: 1rem;
   left: 1rem;
   display: flex;
