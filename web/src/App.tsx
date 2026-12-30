@@ -1,7 +1,7 @@
 import { Bloom, EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { Canvas } from '@react-three/fiber'
 import { ToneMappingMode } from 'postprocessing'
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { DIORAMA_FOV } from './CameraRig'
 import { Intro } from './components/Intro'
 import { LoadBoundary } from './components/LoadBoundary'
@@ -44,6 +44,13 @@ const CREDITS: { href: string; text: string; modified?: boolean }[] = [
 // Touch screens are usually phones and tablets: fewer multisampled samples keep the effects pass affordable.
 const COARSE = window.matchMedia('(pointer: coarse)').matches
 
+// The same width at which styles.css moves "Put phone down" to the bottom.
+const NARROW = window.matchMedia(`(max-width: ${PHONE_WIDTH - 1}px)`)
+const watchNarrow = (changed: () => void) => {
+  NARROW.addEventListener('change', changed)
+  return () => NARROW.removeEventListener('change', changed)
+}
+
 // What a screen reader hears when the view changes. The computer's line stands in for the monitor's sticky note.
 const ANNOUNCE: Record<View | 'BOARD', string> = {
   ROOM: 'Room view.',
@@ -68,6 +75,7 @@ export function App() {
   const handleEnter = useCallback(() => setEntered(true), [])
   const handleIntroDone = useCallback(() => setIntroGone(true), [])
   const nav = useRef<HTMLElement>(null)
+  const narrow = useSyncExternalStore(watchNarrow, () => NARROW.matches)
   const show = useCallback((next: View) => {
     setView(next)
     setBoard(false)
@@ -113,9 +121,17 @@ export function App() {
     }
   }, [stepBack, leave])
 
+  const putDown = view === 'PHONE' && (
+    <div className="leave leave-phone panel-cast">
+      <button className="panel leave-button" onClick={leave}>
+        Put phone down
+      </button>
+    </div>
+  )
+
   return (
     <LoadBoundary>
-      {/* The menu and the leave buttons run along the top of the screen, so they come first: Tab follows this order. */}
+      {/* The menu and the leave buttons run along the top of a wide screen, so they come first: Tab follows this order. */}
       {/* Inert until the room shows, so keyboard focus can't land on controls behind the intro. */}
       <nav ref={nav} className={`views${entered ? ' controls-in' : ''}`} aria-label="Camera view" inert={!entered}>
         {VIEWS.map(({ name, label }) => (
@@ -143,13 +159,7 @@ export function App() {
           </span>
         </div>
       )}
-      {view === 'PHONE' && (
-        <div className="leave leave-phone panel-cast">
-          <button className="panel leave-button" onClick={leave}>
-            Put phone down
-          </button>
-        </div>
-      )}
+      {!narrow && putDown}
       <main className="stage">
         {/* Not role="img" on the canvas: drei mounts the desk bubbles and the live site inside its wrapper. */}
         <p className="sr-only">
@@ -186,6 +196,8 @@ export function App() {
         </Canvas>
         <Placard visible={entered && view === 'ROOM' && !board} onProjects={handleProjects} />
       </main>
+      {/* At the bottom of a narrow screen, so after the notifications above it. */}
+      {narrow && putDown}
       <PhoneGuide visible={view === 'PHONE'} />
       <p className="sr-only" role="status">
         {entered ? (view === 'COMPUTER' && !board && window.innerWidth < PHONE_WIDTH ? ANNOUNCE_PHONE_COMPUTER : ANNOUNCE[board ? 'BOARD' : view]) : ''}

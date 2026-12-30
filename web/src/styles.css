@@ -176,6 +176,8 @@ body,
 /* Restarted on each view change, which is how reduced motion changes views. Otherwise it stays invisible. */
 .curtain {
   position: fixed;
+  /* Level with .views and later in the page, so the fade covers the menu too. */
+  z-index: 1;
   inset: 0;
   background: #0b0717;
   opacity: 0;
